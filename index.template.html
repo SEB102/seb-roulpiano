@@ -420,7 +420,7 @@ const synthFallback = {
   },
   releaseAll() { this.voices.forEach(v => { try { v.g.gain.cancelScheduledValues(0); v.g.gain.setTargetAtTime(0, this.ctx.currentTime, 0.03); v.o1.stop(this.ctx.currentTime + 0.2); v.o2.stop(this.ctx.currentTime + 0.2); } catch (e) {} }); this.voices.clear(); },
 };
-let sampler = null, samplerReady = false, reverb = null;
+let sampler = null, samplerReady = false, reverb = null, revTone = null, revOut = null;
 const stats = { played: 0 };
 function setSoundStatus(t) { $('status').dataset.snd = t; refreshStatus(); }
 function initSampler() {
@@ -433,13 +433,15 @@ function initSampler() {
   // (après setContext, Tone.context et Tone.Destination restent ceux du contexte d'origine : toujours utiliser getContext() / getDestination())
   try { Tone.setContext(new Tone.Context({ latencyHint: 'playback', lookAhead: 0.05 })); } catch (e) {}
   const limiter = new Tone.Limiter(-3).toDestination();
-  reverb = new Tone.Reverb({ decay: 2.2, preDelay: 0.01 }); reverb.wet.value = +$('rev').value; reverb.connect(limiter); reverb.generate();   // réverbe réglable (curseur « Réverbe »)
+  reverb = new Tone.Reverb({ decay: 0.9, preDelay: 0.025 }); reverb.wet.value = 1;   // salle courte et sombre, envoi réglable (curseur « Réverbe »)
+  revTone = new Tone.Filter(3200, 'lowpass'); revOut = new Tone.Gain(+$('rev').value);
+  reverb.connect(revTone); revTone.connect(revOut); revOut.connect(limiter); reverb.generate();   // réverbe réglable (curseur « Réverbe »)
   setSoundStatus('Piano : chargement des échantillons…');
   sampler = new Tone.Sampler({
     urls, release: 1, baseUrl: embedded ? '' : 'https://tonejs.github.io/audio/salamander/',
     onload: () => { samplerReady = true; setSoundStatus(''); },
     onerror: () => { sampler = null; setSoundStatus('Piano : synthé de secours (échantillons indisponibles)'); },
-  }).connect(reverb); sampler.volume.value = -4;
+  }).connect(limiter); sampler.connect(reverb); sampler.volume.value = -4;
 }
 // Latence audio : tampon du navigateur + sortie matérielle (haut-parleurs, Bluetooth…) + réglage manuel « Synchro ».
 let syncMs = /Android/i.test(navigator.userAgent) ? 150 : 0;   // Android : la latence audio annoncée est sous-estimée, le son arrive en retard sur l'image
@@ -910,7 +912,7 @@ function applyTempo(bpm) {
 $('tempo').onchange = e => { const v = parseFloat(String(e.target.value).replace(',', '.')); if (isFinite(v) && v > 0) applyTempo(v); else if (song) e.target.value = fmtBpm(song.timeline.bpmAtTick(0)); };
 $('tempoReset').onclick = () => { if (song) applyTempo(song.fileBpm); };
 $('rev').value = (() => { try { const v = parseFloat(localStorage.getItem('seb-roulpiano-rev')); return isFinite(v) ? Math.max(0, Math.min(1, v)) : 0.25; } catch (e) { return 0.25; } })();
-const showRev = () => { const x = +$('rev').value; $('revV').textContent = Math.round(x * 100) + ' %'; if (reverb) reverb.wet.value = x; };
+const showRev = () => { const x = +$('rev').value; $('revV').textContent = Math.round(x * 100) + ' %'; if (revOut) revOut.gain.value = x; };
 $('rev').oninput = () => { showRev(); try { localStorage.setItem('seb-roulpiano-rev', $('rev').value); } catch (e) {} };
 showRev();
 $('sync').value = syncMs;
