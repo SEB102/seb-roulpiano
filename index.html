@@ -227,12 +227,12 @@
     </div>
     <div class="grp">
       <label for="rev">Réverbe</label>
-      <input id="rev" type="range" min="0" max="1" step="0.01" value="0.25" style="width:90px" title="Quantité de réverbération du piano (0 = aucune)">
-      <span class="legend" id="revV">25 %</span>
+      <input id="rev" type="range" min="0" max="1" step="0.01" value="0.4" style="width:90px" title="Quantité de réverbération du piano (0 = aucune)">
+      <span class="legend" id="revV">40 %</span>
     </div>
     <div class="grp">
       <label for="room">Salle</label>
-      <select id="room" title="Réponse de salle de la réverbe"><option value="salle">Salle de musique de chambre</option><option value="concert">Salle de concert</option><option value="theatre">Théâtre d'été</option></select>
+      <select id="room" title="Réponse de salle de la réverbe"><option value="aucune">Aucune</option><option value="salle" selected>Salle de musique de chambre</option><option value="pierre">Salle voûtée (Oxford)</option><option value="cathedrale">Cathédrale (York)</option></select>
     </div>
   </div>
   <div class="row"><span class="lab" style="min-width:104px;font-weight:600">Affichage</span>
@@ -307,7 +307,7 @@
   <div class="grp2" id="tbRead"><button id="tMenu" title="Réglages, partitions, mode Écriture">☰<small>Menu</small></button><button id="tRew" title="Retour au début">⏮<small>Début</small></button><button id="tPlay" class="big" title="Lecture / pause">▶<small>Lecture</small></button><label id="tSpdBox" title="Vitesse de lecture (¼× à 1×)"><input type="range" id="tSpdR" min="0.25" max="1" step="0.05" value="1" aria-label="Vitesse"><small id="tSpdV">×1</small></label></div>
   <div class="grp2" id="tbWrite" hidden><button id="wtMenu" title="Réglages, mesure, tonalité, export, mode Lecture">☰<small>Menu</small></button><button id="wtPen" title="Crayon : toucher le rouleau pose une note">✏️<small>Crayon</small></button><button id="wtDur" title="Durée des notes posées">♩<small>Noire</small></button><button id="wtUndo" title="Annuler">↶<small>Annuler</small></button><button id="wtDel" title="Supprimer la note sélectionnée">🗑<small>Suppr.</small></button><button id="wtPlay" class="big" title="Écouter depuis ici">▶<small>Écouter</small></button></div>
 </div>
-<footer>SEB-ROULPIANO · Sébastien Gay · Octobre 2026 · <a href="MODE-D-EMPLOI.html" target="_blank" rel="noopener">Mode d'emploi</a> · <a href="https://github.com/SEB102/seb-roulpiano/blob/main/LICENSE" target="_blank" rel="noopener">Licence CC BY-NC 4.0</a><br>Piano : <a href="https://github.com/sfzinstruments/SalamanderGrandPiano" target="_blank" rel="noopener">Salamander Grand Piano V3</a> par Alexander Holm (<a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener">CC BY 3.0</a>)<br>Salles de réverbération : <a href="https://zenodo.org/records/4007388" target="_blank" rel="noopener">Detmold Spatial Room Impulse Responses</a> (Université de musique de Detmold, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a> ; extraits raccourcis et rééchantillonnés)</footer>
+<footer>SEB-ROULPIANO · Sébastien Gay · Octobre 2026 · <a href="MODE-D-EMPLOI.html" target="_blank" rel="noopener">Mode d'emploi</a> · <a href="https://github.com/SEB102/seb-roulpiano/blob/main/LICENSE" target="_blank" rel="noopener">Licence CC BY-NC 4.0</a><br>Piano : <a href="https://github.com/sfzinstruments/SalamanderGrandPiano" target="_blank" rel="noopener">Salamander Grand Piano V3</a> par Alexander Holm (<a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener">CC BY 3.0</a>)<br>Salles de réverbération (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a> ; extraits raccourcis et rééchantillonnés) : <a href="https://zenodo.org/records/4007388" target="_blank" rel="noopener">Detmold Spatial Room Impulse Responses</a> (S. V. Amengual Gari, B. Sahin, D. Eddy, M. Kob) · <a href="https://zenodo.org/records/7560885" target="_blank" rel="noopener">House of Commons – Acoustic Reconstruction</a> (A. Foteinou, D. Murphy, J. P. D. Cooper), Divinity School d'Oxford · <a href="https://zenodo.org/records/4040994" target="_blank" rel="noopener">The Acoustic Environment of York Minster's Chapter House</a> (L. Álvarez-Morales, M. Lopez, Á. Álvarez-Corbacho)</footer>
 
 <script>
 'use strict';
@@ -430,7 +430,14 @@ function noiseIR() {   // réponse de secours (bruit décroissant) tant que la v
   for (let k = 0; k < 2; k++) { const x = b.getChannelData(k); let lp = 0; for (let i = 0; i < n; i++) { lp += (0.6 - 0.45 * i / n) * ((Math.random() * 2 - 1) - lp); x[i] = i < 0.02 * sr ? 0 : 1.6 * lp * Math.pow(1 - i / n, 2.5); } }
   return b;
 }
-function loadRoom() { const r = $('room').value; try { localStorage.setItem('seb-salle', r); } catch (e) {} if (reverb) reverb.load('ir-' + r + '.wav').catch(() => {}); }
+function syncRevRow() { $('rev').parentElement.style.display = $('room').value === 'aucune' ? 'none' : ''; }
+function loadRoom() {
+  const r = $('room').value, none = r === 'aucune';
+  try { localStorage.setItem('seb-salle', r); } catch (e) {}
+  if (revOut) revOut.gain.value = none ? 0 : +$('rev').value;
+  syncRevRow();
+  if (!none && reverb) reverb.load('ir-' + r + '.wav').catch(() => {});
+}
 const stats = { played: 0 };
 function setSoundStatus(t) { $('status').dataset.snd = t; refreshStatus(); }
 function initSampler() {
@@ -922,7 +929,7 @@ function applyTempo(bpm) {
 $('tempo').onchange = e => { const v = parseFloat(String(e.target.value).replace(',', '.')); if (isFinite(v) && v > 0) applyTempo(v); else if (song) e.target.value = fmtBpm(song.timeline.bpmAtTick(0)); };
 $('tempoReset').onclick = () => { if (song) applyTempo(song.fileBpm); };
 $('rev').value = (() => { try { const v = parseFloat(localStorage.getItem('seb-roulpiano-rev')); return isFinite(v) ? Math.max(0, Math.min(1, v)) : 0.25; } catch (e) { return 0.25; } })();
-const showRev = () => { const x = +$('rev').value; $('revV').textContent = Math.round(x * 100) + ' %'; if (revOut) revOut.gain.value = x; };
+const showRev = () => { const x = +$('rev').value; $('revV').textContent = Math.round(x * 100) + ' %'; if (revOut) revOut.gain.value = $('room').value === 'aucune' ? 0 : x; };
 $('room').onchange = loadRoom;
 $('rev').oninput = () => { showRev(); try { localStorage.setItem('seb-roulpiano-rev', $('rev').value); } catch (e) {} };
 showRev();
