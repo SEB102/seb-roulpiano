@@ -230,6 +230,10 @@
       <input id="rev" type="range" min="0" max="1" step="0.01" value="0.25" style="width:90px" title="Quantité de réverbération du piano (0 = aucune)">
       <span class="legend" id="revV">25 %</span>
     </div>
+    <div class="grp">
+      <label for="room">Salle</label>
+      <select id="room" title="Réponse de salle de la réverbe"><option value="salle">Salle de musique de chambre</option><option value="concert">Salle de concert</option><option value="theatre">Théâtre d'été</option></select>
+    </div>
   </div>
   <div class="row"><span class="lab" style="min-width:104px;font-weight:600">Affichage</span>
     <button id="bAnt" title="Anticipation de la prochaine note sur le clavier (A) : repères d'atterrissage, trajectoires et pastille clignotante du prochain doigt. Éteinte : seule la note jouée apparaît">anticipation</button>
@@ -303,7 +307,7 @@
   <div class="grp2" id="tbRead"><button id="tMenu" title="Réglages, partitions, mode Écriture">☰<small>Menu</small></button><button id="tRew" title="Retour au début">⏮<small>Début</small></button><button id="tPlay" class="big" title="Lecture / pause">▶<small>Lecture</small></button><label id="tSpdBox" title="Vitesse de lecture (¼× à 1×)"><input type="range" id="tSpdR" min="0.25" max="1" step="0.05" value="1" aria-label="Vitesse"><small id="tSpdV">×1</small></label></div>
   <div class="grp2" id="tbWrite" hidden><button id="wtMenu" title="Réglages, mesure, tonalité, export, mode Lecture">☰<small>Menu</small></button><button id="wtPen" title="Crayon : toucher le rouleau pose une note">✏️<small>Crayon</small></button><button id="wtDur" title="Durée des notes posées">♩<small>Noire</small></button><button id="wtUndo" title="Annuler">↶<small>Annuler</small></button><button id="wtDel" title="Supprimer la note sélectionnée">🗑<small>Suppr.</small></button><button id="wtPlay" class="big" title="Écouter depuis ici">▶<small>Écouter</small></button></div>
 </div>
-<footer>SEB-ROULPIANO · Sébastien Gay · Octobre 2026 · <a href="MODE-D-EMPLOI.html" target="_blank" rel="noopener">Mode d'emploi</a> · <a href="https://github.com/SEB102/seb-roulpiano/blob/main/LICENSE" target="_blank" rel="noopener">Licence CC BY-NC 4.0</a><br>Piano : <a href="https://github.com/sfzinstruments/SalamanderGrandPiano" target="_blank" rel="noopener">Salamander Grand Piano V3</a> par Alexander Holm (<a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener">CC BY 3.0</a>)</footer>
+<footer>SEB-ROULPIANO · Sébastien Gay · Octobre 2026 · <a href="MODE-D-EMPLOI.html" target="_blank" rel="noopener">Mode d'emploi</a> · <a href="https://github.com/SEB102/seb-roulpiano/blob/main/LICENSE" target="_blank" rel="noopener">Licence CC BY-NC 4.0</a><br>Piano : <a href="https://github.com/sfzinstruments/SalamanderGrandPiano" target="_blank" rel="noopener">Salamander Grand Piano V3</a> par Alexander Holm (<a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener">CC BY 3.0</a>)<br>Salles de réverbération : <a href="https://zenodo.org/records/4007388" target="_blank" rel="noopener">Detmold Spatial Room Impulse Responses</a> (Université de musique de Detmold, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a> ; extraits raccourcis et rééchantillonnés)</footer>
 
 <script>
 'use strict';
@@ -421,6 +425,12 @@ const synthFallback = {
   releaseAll() { this.voices.forEach(v => { try { v.g.gain.cancelScheduledValues(0); v.g.gain.setTargetAtTime(0, this.ctx.currentTime, 0.03); v.o1.stop(this.ctx.currentTime + 0.2); v.o2.stop(this.ctx.currentTime + 0.2); } catch (e) {} }); this.voices.clear(); },
 };
 let sampler = null, samplerReady = false, reverb = null, revTone = null, revOut = null;
+function noiseIR() {   // réponse de secours (bruit décroissant) tant que la vraie salle n'est pas chargée, ou hors ligne
+  const c = Tone.getContext().rawContext, sr = c.sampleRate, n = Math.floor(sr * 0.9), b = c.createBuffer(2, n, sr);
+  for (let k = 0; k < 2; k++) { const x = b.getChannelData(k); let lp = 0; for (let i = 0; i < n; i++) { lp += (0.6 - 0.45 * i / n) * ((Math.random() * 2 - 1) - lp); x[i] = i < 0.02 * sr ? 0 : 1.6 * lp * Math.pow(1 - i / n, 2.5); } }
+  return b;
+}
+function loadRoom() { const r = $('room').value; try { localStorage.setItem('seb-salle', r); } catch (e) {} if (reverb) reverb.load('ir-' + r + '.wav').catch(() => {}); }
 const stats = { played: 0 };
 function setSoundStatus(t) { $('status').dataset.snd = t; refreshStatus(); }
 function initSampler() {
@@ -433,9 +443,9 @@ function initSampler() {
   // (après setContext, Tone.context et Tone.Destination restent ceux du contexte d'origine : toujours utiliser getContext() / getDestination())
   try { Tone.setContext(new Tone.Context({ latencyHint: 'playback', lookAhead: 0.05 })); } catch (e) {}
   const limiter = new Tone.Limiter(-3).toDestination();
-  reverb = new Tone.Reverb({ decay: 0.9, preDelay: 0.025 }); reverb.wet.value = 1;   // salle courte et sombre, envoi réglable (curseur « Réverbe »)
-  revTone = new Tone.Filter(3200, 'lowpass'); revOut = new Tone.Gain(+$('rev').value);
-  reverb.connect(revTone); revTone.connect(revOut); revOut.connect(limiter); reverb.generate();   // réverbe réglable (curseur « Réverbe »)
+  reverb = new Tone.Convolver(noiseIR()); revOut = new Tone.Gain(+$('rev').value);   // vraie réponse de salle (curseur « Réverbe » = quantité)
+  try { const s = localStorage.getItem('seb-salle'); if (s && $('room').querySelector('option[value="' + s + '"]')) $('room').value = s; } catch (e) {}
+  reverb.connect(revOut); revOut.connect(limiter); loadRoom();
   setSoundStatus('Piano : chargement des échantillons…');
   sampler = new Tone.Sampler({
     urls, release: 1, baseUrl: embedded ? '' : 'https://tonejs.github.io/audio/salamander/',
@@ -913,6 +923,7 @@ $('tempo').onchange = e => { const v = parseFloat(String(e.target.value).replace
 $('tempoReset').onclick = () => { if (song) applyTempo(song.fileBpm); };
 $('rev').value = (() => { try { const v = parseFloat(localStorage.getItem('seb-roulpiano-rev')); return isFinite(v) ? Math.max(0, Math.min(1, v)) : 0.25; } catch (e) { return 0.25; } })();
 const showRev = () => { const x = +$('rev').value; $('revV').textContent = Math.round(x * 100) + ' %'; if (revOut) revOut.gain.value = x; };
+$('room').onchange = loadRoom;
 $('rev').oninput = () => { showRev(); try { localStorage.setItem('seb-roulpiano-rev', $('rev').value); } catch (e) {} };
 showRev();
 $('sync').value = syncMs;
