@@ -93,7 +93,7 @@
 <script src="three.min.js?v=eb854986"></script>   <!-- Three.js r128 (licence MIT), copié dans le dossier : la vue 3D fonctionne sans Internet -->
 <script src="piano-samples.js?v=7c866312"></script>   <!-- échantillons du piano (Salamander, CC BY 3.0) intégrés : aucun téléchargement -->
 <script src="view3d.js?v=1391c764"></script>
-<script src="mediapipe-mains.js?v=c3408501"></script>   <!-- détection des mains par la caméra (MediaPipe) : moteur, WebAssembly et modèle fournis dans le dossier ; demande un serveur local (node serveur-local.js) -->
+<script src="mediapipe-mains.js?v=749572be"></script>   <!-- détection des mains par la caméra (MediaPipe) : moteur, WebAssembly et modèle fournis dans le dossier ; demande un serveur local (node serveur-local.js) -->
 <script src="core.js?v=781c2873"></script>
 <script src="hands.js?v=9ace1c6e"></script>
 <script src="hands_legacy.js?v=f03dbe32"></script>
@@ -348,10 +348,10 @@ function initSampler() {
   const embedded = window.SALAMANDER_SAMPLES;   // échantillons intégrés (piano-samples.js) : en ligne comme en local, rien n'est téléchargé ; à défaut, ils viennent du serveur de Tone.js
   const urls = embedded || { A0: 'A0.mp3', C8: 'C8.mp3' }; // échantillons Salamander : un tous les 3 demi-tons
   if (!embedded) for (let o = 1; o <= 7; o++) ['C', 'D#', 'F#', 'A'].forEach(n => { urls[n + o] = n.replace('#', 's') + o + '.mp3'; });
-  // Contre les craquements : grands tampons audio (latencyHint « playback »), petite marge d'ordonnancement (50 ms au lieu de 100,
+  // Jeu en direct : le son doit suivre le doigt. Petits tampons audio (latencyHint « interactive »), marge d'ordonnancement de 10 ms (au lieu de 100,
   // compensée par la synchro image) et limiteur en sortie pour que les accords et les notes qui se chevauchent ne saturent pas.
   // (après setContext, Tone.context et Tone.Destination restent ceux du contexte d'origine : toujours utiliser getContext() / getDestination())
-  try { Tone.setContext(new Tone.Context({ latencyHint: 'playback', lookAhead: 0.05 })); } catch (e) {}
+  try { Tone.setContext(new Tone.Context({ latencyHint: 'interactive', lookAhead: 0.01 })); } catch (e) {}
   const limiter = new Tone.Limiter(-3).toDestination();
   reverb = new Tone.Convolver(noiseIR()); revOut = new Tone.Gain(+$('rev').value);   // vraie réponse de salle (curseur « Réverbe » = quantité)
   try { const s = localStorage.getItem('seb-salle'); if (s && $('room').querySelector('option[value="' + s + '"]')) $('room').value = s; } catch (e) {}
@@ -385,7 +385,7 @@ function playNote(n, quiet, durOverride, byFinger) {
 // Caméra : la place de la main ne compte pas. Une note de la partition sonne si LE BON DOIGT de la bonne main frappe PENDANT la durée de la note.
 let airHit = new Set(), airMissed = 0, airSong = null, airHud = null;
 const airFinger = n => n.finger || n.af || 0;   // doigt attendu (0 = inconnu : n'importe quel doigt de la main)
-function airReset() { airHit = new Set(); airLit.clear(); }
+function airReset() { airHit = new Set(); airLit.clear(); for (const k in chords) delete chords[k]; for (const k in lastPlay) delete lastPlay[k]; for (const k in misses) delete misses[k]; }
 const airLit = new Map();   // touches enfoncées par les doigts : midi → { main, fin }
 function airKeys() { const now = performance.now(), o = {}; airLit.forEach((v, m) => { if (v.until > now) o[m] = v.h; else airLit.delete(m); }); return o; }
 function airPanel() {   // compteur en bas à gauche
@@ -434,6 +434,25 @@ function calButton() {
 }
 const handsEndOn = () => { if (!AirHands.endOn()) { endOnSince = 0; return false; } endOnSince = endOnSince || performance.now(); return performance.now() - endOnSince > 700; };
 const NEAR = 0.7;
+// Accord : quand un doigt de l'accord a joué, les autres doigts attendus de la même main (souvent le pouce, plus lent et moins ample)
+// sont acceptés pendant 0,4 s dès qu'ils atteignent la moitié de leur seuil.
+// Contre les rafales : un grand mouvement de toute la main ne joue rien, et après une note, la même main ne peut pas
+// faire avancer la partition avant 0,35 s (les autres notes d'un accord restent acceptées).
+const SWEEP = 3, REST = 0.35, lastPlay = {};   // SWEEP : 4 doigts à plus de 3 × leur seuil = c'est la main qui bouge
+// Anti-blocage : après 3 gestes refusés sur la même note, le doigt attendu est accepté à la moitié de son seuil, même si un
+// autre doigt bouge davantage (majeur ou annulaire, souvent peu visibles à la caméra).
+const TRIES = 3, EASY = 0.5, misses = {};   // main → { t0 : note attendue, n : gestes refusés }
+const CHORD = 0.5, chords = {};   // main → { t0 : instant de la partition, since : début du geste, until }
+function airChords(vis) {
+  for (const side in chords) {
+    const c = chords[side];
+    const left = airStep(vis).filter(n => noteHand(n) === side && !airHit.has(n) && airFinger(n) && Math.abs(n.t0 - c.t0) <= 0.03);
+    if (!left.length || performance.now() > c.until) { delete chords[side]; continue; }
+    left.forEach(n => { if (!airHit.has(n) && AirHands.level(side, airFinger(n), c.since) >= CHORD) {
+      airPlay(n); if (lastPlay[side]) lastPlay[side].t = Math.max(lastPlay[side].t, AirHands.latest.t);   // le repos repart du dernier doigt
+    } });
+  }
+}
 function airNotes() {
   const on = typeof AirHands !== 'undefined' && AirHands.active;
   if (airHud) airHud.hidden = !on || !song;
@@ -455,15 +474,27 @@ function airNotes() {
   const taps = AirHands.takeTaps(), vis = visibleHands();
   taps.forEach(tp => {
     calMsg = '';
-    if (tp.hand) return;
+    if (tp.hand || (tp.peak || []).filter(v => v >= SWEEP).length >= 4) return;
     const due = airStep(vis).filter(n => noteHand(n) === tp.side), find = f => due.find(n => !airHit.has(n) && (!airFinger(n) || airFinger(n) === f));
     // quasi-égaux : le doigt attendu passe aussi s'il a franchi son seuil et bougé à au moins 70 % du plus mobile de la main
     const lv = tp.peak || [], near = due.map(airFinger).find(f => f && lv[f - 1] >= 1 && lv[f - 1] >= NEAR * Math.max(...lv) && find(f));
-    const best = find(tp.f) || (near && find(near));
+    let best = find(tp.f) || (near && find(near));
+    if (!best) {
+      const want = due.filter(n => !airHit.has(n) && airFinger(n));
+      if (!want.length) return;
+      const m = misses[tp.side] && misses[tp.side].t0 === want[0].t0 ? misses[tp.side] : (misses[tp.side] = { t0: want[0].t0, n: 0 });
+      if (++m.n > TRIES) best = want.find(n => lv[airFinger(n) - 1] >= EASY);
+    }
     if (!best) return;
+    delete misses[tp.side];
+    const prev = lastPlay[tp.side];
+    if (prev && tp.t >= prev.t && tp.t - prev.t < REST && Math.abs(best.t0 - prev.t0) > 0.03) return;
+    lastPlay[tp.side] = { t: tp.t, t0: best.t0 };
     airPlay(best);
     (tp.others || []).forEach(f => { const n = find(f); if (n) airPlay(n); });   // accord
+    chords[tp.side] = { t0: best.t0, since: tp.t - 0.15, until: performance.now() + 400 };
   });
+  airChords(vis);
   // la partition glisse jusqu'à la note attendue
   const now = performance.now(), dt = Math.min(0.1, (now - airTs) / 1000); airTs = now;
   const step = airStep(vis);
@@ -488,10 +519,24 @@ function airStep(vis) {
 function airPlay(n) {
   const f = airFinger(n), group = airStep(visibleHands()).filter(m => m === n || (!airHit.has(m) && noteHand(m) === noteHand(n) && (m.midi === n.midi || (f && airFinger(m) === f))));
   const keys = new Map(); group.forEach(m => { airHit.add(m); const k = keys.get(m.midi); if (!k || m.t1 > k.t1) keys.set(m.midi, m); });   // par touche : la plus longue
-  keys.forEach(m => {
-    const dur = Math.min(60, Math.max(0.15, (m.t1 - m.t0) / Math.max(speed, 0.1)));   // toute la durée écrite
-    airLit.set(m.midi, { h: noteHand(m), n: m, until: performance.now() + 1000 * dur }); playNote(m, false, dur, true);
-  });
+  keys.forEach(airSound);
+  airOrnament(n);
+}
+function airSound(m) {
+  const dur = Math.min(60, Math.max(0.15, (m.t1 - m.t0) / Math.max(speed, 0.1)));   // toute la durée écrite
+  airLit.set(m.midi, { h: noteHand(m), n: m, until: performance.now() + 1000 * dur }); playNote(m, false, dur, true);
+}
+// Ornement (mordant, trille, petites notes) : des notes très brèves enchaînées. Un seul abaissement, celui de la première,
+// joue tout l'ornement jusqu'à sa note d'arrivée, au rythme écrit.
+const SHORT = 0.12;
+function airOrnament(first) {
+  let prev = first; const hits = airHit;
+  for (const m of song.notes) {
+    if (m.t0 <= prev.t0 + 0.01 || noteHand(m) !== noteHand(first)) continue;
+    if (prev.t1 - prev.t0 > SHORT || m.t0 - prev.t0 > SHORT || airHit.has(m)) break;
+    airHit.add(m); prev = m;
+    setTimeout(() => { if (airHit === hits) airSound(m); }, 1000 * (m.t0 - first.t0) / Math.max(speed, 0.1));   // « hits » change si on recommence
+  }
 }
 function airJump(d) {   // ‹ › : note précédente / suivante
   const vis = visibleHands(), E = eventTimes().filter(t => notesAt(t).some(n => vis.includes(noteHand(n))));   // seulement les notes des mains activées

@@ -75,12 +75,14 @@ const AirHands = (() => {
   // ---------- frappe d'un doigt ----------
   // Un doigt « frappe » quand il se plie vite : la somme de ses 3 angles (points « monde ») chute d'au moins TAP.drop degrés en moins de TAP.win secondes.
   // Les angles ne dépendent pas de la place de la main dans l'image. Le doigt se réarme quand il se redéplie de TAP.rearm degrés.
-  const TAP = { drop: 16, thumb: 12, rearm: 7, win: 0.35, move: 0.16, thumbMove: 0.13, lead: 0.82, wait: 0.09, fresh: 0.25 };   // move : déplacement du bout, en longueurs de paume (≈ 9 cm)
+  const TAP = { drop: 16, thumb: 12, rearm: 7, win: 0.35, move: 0.16, thumbMove: 0.13, lead: 0.82, wait: 0.02, fresh: 0.25, smooth: 0.5, sure: 1.35 };   // sure : au-delà de 1,35 × le seuil, une seule image suffit   // move : déplacement du bout, en longueurs de paume (≈ 9 cm)
   config.tap = TAP;
   // Calibration par doigt : seuils propres à chacun des 10 doigts, mémorisés ('R1'… → { drop, move }). Sans calibration : valeurs de TAP.
   const CAL_KEY = 'seb-airpiano-seuils-doigts-3'; let own = {}, meas = null;
   try { own = JSON.parse(localStorage.getItem(CAL_KEY) || '{}') || {}; } catch (e) {}
-  const thrDrop = (k, f) => (own[k] && own[k].drop) || (f === 1 ? TAP.thumb : TAP.drop), thrMove = (k, f) => (own[k] && own[k].move) || (f === 1 ? TAP.thumbMove : TAP.move);
+  const CAP = 1.2;   // la calibration ne peut pas exiger plus de 1,2 fois le mouvement normal (sinon le doigt n'est plus reconnu en jeu)
+  const thr = (k, key, def) => Math.min((own[k] && own[k][key]) || def, def * CAP);
+  const thrDrop = (k, f) => thr(k, 'drop', f === 1 ? TAP.thumb : TAP.drop), thrMove = (k, f) => thr(k, 'move', f === 1 ? TAP.thumbMove : TAP.move);
   const setOwn = o => { own = o || {}; try { localStorage.setItem(CAL_KEY, JSON.stringify(own)); } catch (e) {} };
   const measure = keys => { meas = Object.fromEntries(keys.map(k => [k, { drop: [], move: [] }])); };   // enregistre l'amplitude brute de ces doigts
   // fin de mesure : 9e décile (le mouvement ample, sans le sursaut isolé)
@@ -124,7 +126,7 @@ const AirHands = (() => {
     hands.forEach(h => { if (!h.img) return; FING.forEach((ids, i) => {
       const f = i + 1, k = h.side + f, q = tipLocal(h.img, h.asp, ids[3], h.side); seen.add(k);
       const s = moveState[k] || (moveState[k] = { p: q, rest: q, n: 0, at: null });
-      s.p = { y: s.p.y + 0.6 * (q.y - s.p.y), r: s.p.r + 0.6 * (q.r - s.p.r) };
+      s.p = { y: s.p.y + TAP.smooth * (q.y - s.p.y), r: s.p.r + TAP.smooth * (q.r - s.p.r) };
       // SEUL L'ABAISSEMENT compte : un doigt qui remonte ou qui glisse de côté ne déclenche rien
       const lowered = from => Math.max(0, s.p.y - from.y, f === 1 ? from.r - s.p.r : 0);
       s.rest = { y: Math.min(s.rest.y, s.p.y), r: f === 1 ? Math.max(s.rest.r, s.p.r) : s.p.r };   // doigt relevé : le repos le suit aussitôt
@@ -137,7 +139,7 @@ const AirHands = (() => {
         return;
       }
       s.n = d >= thr ? s.n + 1 : 0;
-      if (s.n >= 2) { s.n = 0; s.at = t; fire(h.side, f, t); }
+      if (s.n >= 2 || d >= thr * TAP.sure) { s.n = 0; s.at = t; fire(h.side, f, t); }
       else if (d < thr) { const a = d < thr * 0.5 ? 0.15 : 0.04; s.rest = { y: s.rest.y + a * (s.p.y - s.rest.y), r: s.rest.r + a * (s.p.r - s.rest.r) }; }   // le repos suit les dérives lentes
     }); });
     for (const k in moveState) if (!seen.has(k)) delete moveState[k];
@@ -147,7 +149,7 @@ const AirHands = (() => {
     const seen = new Set();
     hands.forEach(h => FING.forEach((ids, i) => {   // h.raw : points « monde » NON lissés (le lissage d'affichage, lent, effacerait les frappes brèves)
       const w = ids.map(k => h.raw[k]), f = i + 1, k = h.side + f, s = tapState[k] || (tapState[k] = { hist: [], min: null }); seen.add(k);
-      const a = angle(h.raw[0], w[0], w[1]) + angle(w[0], w[1], w[2]) + angle(w[1], w[2], w[3]), v = s.v = s.v === undefined ? a : s.v + 0.5 * (a - s.v);
+      const a = angle(h.raw[0], w[0], w[1]) + angle(w[0], w[1], w[2]) + angle(w[1], w[2], w[3]), v = s.v = s.v === undefined ? a : s.v + TAP.smooth * (a - s.v);
       (s.recent || (s.recent = [])).push({ t, v }); while (s.recent[0].t < t - TAP.fresh) s.recent.shift();
       const fold = Math.max(...s.recent.map(e => e.v)) - v; if (meas && meas[k]) meas[k].drop.push(fold);
       note(k + 'a', t, fold / thrDrop(k, f));
@@ -159,7 +161,7 @@ const AirHands = (() => {
       if (s.min === null) {
         s.hist.push({ t, v }); while (s.hist[0].t < t - TAP.win) s.hist.shift();
         s.n = Math.max(...s.hist.map(p => p.v)) - v >= thrDrop(k, f) ? (s.n || 0) + 1 : 0;
-        if (s.n >= 2) { s.n = 0; s.at = t; s.min = v; fire(h.side, f, t); }
+        if (s.n >= 2 || Math.max(...s.hist.map(p => p.v)) - v >= thrDrop(k, f) * TAP.sure) { s.n = 0; s.at = t; s.min = v; fire(h.side, f, t); }
       }
     }));
     for (const k in tapState) if (!seen.has(k)) { delete tapState[k]; delete scores[k + 'a']; delete scores[k + 'm']; down.delete(k); }
@@ -167,6 +169,8 @@ const AirHands = (() => {
     if (taps.length > 20) taps.splice(0, taps.length - 20);
   }
   const takeTaps = () => taps.splice(0);
+  // mouvement d'un doigt depuis l'instant « since », en fraction de son seuil (sert à compléter un accord)
+  const level = (side, f, since) => Math.max(0, ...[...(scores[side + f + 'a'] || []), ...(scores[side + f + 'm'] || [])].filter(e => e.t >= since).map(e => e.v));
   // main vue « en bout » (doigts vers la caméra, paume écrasée) : le suivi des doigts n'est plus fiable
   const endOn = () => latest.hands.some(h => { const asp = latest.w && latest.h ? latest.w / latest.h : 16 / 9, d = (a, b) => Math.hypot((h.lm[b].x - h.lm[a].x) * asp, h.lm[b].y - h.lm[a].y); return d(0, 9) < 0.5 * Math.max(d(0, 9), d(0, 5), d(0, 17), 1.5 * d(5, 17)); });
 
@@ -376,5 +380,5 @@ const AirHands = (() => {
   }
   function togglePanel(force) { if (!panel) buildPanel(); panel.hidden = force === undefined ? !panel.hidden : !force; if (!panel.hidden) { refreshDevices(); uiState(); } return !panel.hidden; }
 
-  return { endOn, measure, measureEnd, setOwn, get own() { return own; }, takeTaps, isDown: (side, f) => down.has(side + f), start, stop, on, devices, toggle, togglePanel, toScene, calibrate, inject, feed, config, status, get active() { return status.running || status.injected; }, get latest() { return latest; }, CONN, FING };
+  return { endOn, measure, measureEnd, setOwn, get own() { return own; }, takeTaps, level, isDown: (side, f) => down.has(side + f), start, stop, on, devices, toggle, togglePanel, toScene, calibrate, inject, feed, config, status, get active() { return status.running || status.injected; }, get latest() { return latest; }, CONN, FING };
 })();
