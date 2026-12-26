@@ -67,7 +67,8 @@
 <li><a href="#e13">The 3D hand model</a></li>
 <li><a href="#e10">Export a video</a></li>
 <li><a href="#e14">Write a score in the roll</a></li>
-<li><a href="#e11">Keyboard shortcuts</a></li>
+<li style="list-style-type:'★ '"><a href="#airpiano">The AirPiano game mode</a></li>
+<li value="14"><a href="#e11">Keyboard shortcuts</a></li>
 <li><a href="#licence">License and credits</a></li>
 </ol></nav>
 
@@ -793,6 +794,36 @@
 <li>As with the fingerings, the page reminds you to save if you close it before having exported.</li>
 </ul>
 <div class="warn"><b>Remember to export (Export the score) before closing the page</b>: otherwise the score you wrote is lost.</div>
+</section>
+
+<section class="step" id="airpiano"><h2>The AirPiano game mode (play in the air in front of the camera)</h2>
+<p>In this mode you play <b>without a keyboard</b>: the camera follows your hands and the note sounds when you lower the right finger. The AirPiano screen is in French.</p>
+<h3>Open and leave</h3>
+<ul>
+<li>Open the ☰ menu, click <b>AirPiano</b>, then allow the camera.</li>
+<li>The <b>← Retour</b> button (back), bottom left, returns to the app.</li>
+<li>AirPiano is a separate screen: it plays “J'ai du bon tabac” and does not take over the piece open in the app. <b>Export your fingerings first</b> if you have changed them.</li>
+<li>On your computer (without Internet), the camera needs a local server: double-click <b>Lancer AirPiano.command</b> in the app's folder (Node.js must be installed).</li>
+</ul>
+<h3>Placing your hands</h3>
+<p>Palms facing the camera, fingers up, preferably with no window behind you. With hands flat and fingers pointing at the camera, tracking becomes poor: a “Relevez les mains” (raise your hands) warning appears.</p>
+<h3>Calibration</h3>
+<ol>
+<li>It starts by itself. Show your hands.</li>
+<li>Keep them still during the first countdown.</li>
+<li>Then move all your fingers together, several times.</li>
+<li>The window closes by itself.</li>
+</ol>
+<p><b>Annuler</b> (cancel) skips it; <b>Calibrer mes doigts</b> (calibrate my fingers) runs it again.</p>
+<h3>Playing</h3>
+<ul>
+<li>The score <b>does not scroll on its own</b>: it waits for the note (or chord). The finger wanted is shown bottom left, for example “Abaissez : droite 1” (lower: right hand, finger 1; 1 = thumb, 5 = little finger).</li>
+<li><b>Only lowering counts</b>: raising a finger does nothing. If several fingers go down together, the wanted finger is accepted if it goes down nearly as far as the others.</li>
+<li>The note sounds, the key sinks and lights up, then the score moves to the next one.</li>
+<li>Move the mouse to the top of the window for the controls: <b>M.G.</b> / <b>M.D.</b> (left / right hand; the hand switched off is ignored), <b>‹ ›</b> previous or next note, <b>⏮</b> start again, speed (length of the sound).</li>
+</ul>
+<div class="tip"><b>Privacy</b>: the camera images are analysed on your device; they are neither recorded nor sent.</div>
+<div class="tip">This mode has been tried on a Mac with Safari; it has not yet been tried on a phone or tablet.</div>
 </section>
 
 <section class="step" id="e11"><h2><span class="num">14</span>Keyboard shortcuts</h2>

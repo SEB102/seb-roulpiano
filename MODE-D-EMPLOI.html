@@ -67,7 +67,8 @@
 <li><a href="#e13">Le modèle de la main en 3D</a></li>
 <li><a href="#e10">Exporter une vidéo</a></li>
 <li><a href="#e14">Écrire une partition dans le rouleau</a></li>
-<li><a href="#e11">Raccourcis clavier</a></li>
+<li style="list-style-type:'★ '"><a href="#airpiano">Le mode de jeu AirPiano</a></li>
+<li value="14"><a href="#e11">Raccourcis clavier</a></li>
 <li><a href="#licence">Licence et crédits</a></li>
 </ol></nav>
 
@@ -796,6 +797,36 @@
 <li>Comme pour les doigtés, la page rappelle d'enregistrer si on la ferme avant d'avoir exporté.</li>
 </ul>
 <div class="warn"><b>Pensez à exporter (Exporter la partition) avant de fermer la page</b> : sinon la partition écrite est perdue.</div>
+</section>
+
+<section class="step" id="airpiano"><h2>Le mode de jeu AirPiano (jouer en l'air devant la caméra)</h2>
+<p>Dans ce mode, vous jouez <b>sans clavier</b> : la caméra suit vos mains et la note sonne quand vous abaissez le bon doigt.</p>
+<h3>Ouvrir et quitter</h3>
+<ul>
+<li>Ouvrez le menu ☰ puis cliquez sur <b>AirPiano</b>, et autorisez la caméra.</li>
+<li>Le bouton <b>← Retour</b>, en bas à gauche, ramène à l'application.</li>
+<li>AirPiano est un écran à part : il joue « J'ai du bon tabac » et ne reprend pas le morceau ouvert dans l'application. <b>Exportez vos doigtés avant</b> si vous les avez modifiés.</li>
+<li>Sur votre ordinateur (sans Internet), la caméra exige un serveur local : double-cliquez sur <b>Lancer AirPiano.command</b>, dans le dossier de l'application (Node.js doit être installé).</li>
+</ul>
+<h3>Bien placer les mains</h3>
+<p>Paumes face à la caméra, doigts vers le haut, de préférence sans fenêtre derrière vous. Mains à plat, doigts vers la caméra, le suivi devient mauvais : un avertissement « Relevez les mains » s'affiche.</p>
+<h3>La calibration</h3>
+<ol>
+<li>Elle démarre seule. Montrez vos mains.</li>
+<li>Gardez-les immobiles pendant le premier décompte.</li>
+<li>Bougez ensuite tous les doigts en même temps, plusieurs fois.</li>
+<li>La fenêtre se ferme seule.</li>
+</ol>
+<p><b>Annuler</b> permet de la passer ; <b>Calibrer mes doigts</b> la relance.</p>
+<h3>Jouer</h3>
+<ul>
+<li>La partition <b>ne défile pas toute seule</b> : elle attend la note (ou l'accord). En bas à gauche s'affiche le doigt demandé, par exemple « Abaissez : droite 1 » (1 = pouce, 5 = auriculaire).</li>
+<li><b>Seul l'abaissement compte</b> : relever un doigt ne déclenche rien. Si plusieurs doigts descendent ensemble, le doigt demandé est accepté s'il descend presque autant que les autres.</li>
+<li>La note sonne, la touche s'enfonce et se colore, puis la partition passe à la suivante.</li>
+<li>Amenez la souris en haut de la fenêtre pour les réglages : <b>M.G.</b> / <b>M.D.</b> (la main désactivée est ignorée), <b>‹ ›</b> note précédente ou suivante, <b>⏮</b> recommencer, vitesse (durée du son).</li>
+</ul>
+<div class="tip"><b>Vie privée</b> : les images de la caméra sont analysées sur votre appareil ; elles ne sont ni enregistrées ni envoyées.</div>
+<div class="tip">Ce mode a été essayé sur Mac avec Safari ; il ne l'a pas encore été sur téléphone ou tablette.</div>
 </section>
 
 <section class="step" id="e11"><h2><span class="num">14</span>Raccourcis clavier</h2>
