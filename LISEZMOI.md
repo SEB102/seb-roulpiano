@@ -75,3 +75,7 @@ Rappel d'enregistrement : si des doigtés ont été modifiés sans « ⤓ partit
 
 Fichiers : `index.html` (généré : `node construire.js`), `index.template.html` (source), `core.js` (lecture MIDI/MusicXML/MXL), `hands.js` (doigtés automatiques, mouvement des mains, gestes, événements), `hands_legacy.js` (moteur d'origine des mains, affichage « sans trajectoire »), `test_core.js` et `test_hands.js` (tests : `node test_core.js && node test_hands.js`),
 `exemples.js` (génère les exemples), `exemple.musicxml` (Élise), `exemple-goldberg.musicxml` (Bach), `exemple-tabac.musicxml` (J'ai du bon tabac).
+
+## Mode de jeu AirPiano
+
+Bouton **AirPiano** : jouer devant la caméra, la partition attend le bon doigt ; « ← Retour » revient à l’application. La caméra exige une page servie (web en https, ou en local : double-cliquer sur « Lancer AirPiano.command »). Le dossier `airpiano/` est une copie de SEB-AIRPIANO : les modifications se font dans SEB-AIRPIANO puis se recopient.

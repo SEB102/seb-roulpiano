@@ -194,6 +194,7 @@
     <span id="title">Aucun morceau</span>
     <span id="progwrap"><input id="progress" title="Curseur de position : faire glisser pour rembobiner ou avancer ; la bulle donne le numéro de mesure" type="range" min="0" max="1" step="0.001" value="0" disabled><span id="mbubble" hidden></span></span>
     <span id="info">—</span>
+    <button id="bAirPiano" title="Mode de jeu AirPiano : jouer devant la caméra, la partition attend le bon doigt" onclick="if (location.protocol === 'file:') alert('AirPiano utilise la caméra : double-cliquez sur « Lancer AirPiano.command » dans le dossier de l’application.'); else location.href = 'airpiano/index.html?' + (typeof view3dOn !== 'undefined' &amp;&amp; view3dOn ? '' : '2d&amp;') + 'retour';">AirPiano</button>
     <button id="fs" title="Afficher toute l'application en plein écran, réglages compris (Échap pour quitter)">⛶ Plein écran</button>
   </div>
   <div id="panel" hidden>
