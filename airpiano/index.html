@@ -93,7 +93,7 @@
 <script src="three.min.js?v=eb854986"></script>   <!-- Three.js r128 (licence MIT), copié dans le dossier : la vue 3D fonctionne sans Internet -->
 <script src="piano-samples.js?v=7c866312"></script>   <!-- échantillons du piano (Salamander, CC BY 3.0) intégrés : aucun téléchargement -->
 <script src="view3d.js?v=1391c764"></script>
-<script src="mediapipe-mains.js?v=749572be"></script>   <!-- détection des mains par la caméra (MediaPipe) : moteur, WebAssembly et modèle fournis dans le dossier ; demande un serveur local (node serveur-local.js) -->
+<script src="mediapipe-mains.js?v=1fbe551c"></script>   <!-- détection des mains par la caméra (MediaPipe) : moteur, WebAssembly et modèle fournis dans le dossier ; demande un serveur local (node serveur-local.js) -->
 <script src="core.js?v=781c2873"></script>
 <script src="hands.js?v=9ace1c6e"></script>
 <script src="hands_legacy.js?v=f03dbe32"></script>
@@ -385,7 +385,9 @@ function playNote(n, quiet, durOverride, byFinger) {
 // Caméra : la place de la main ne compte pas. Une note de la partition sonne si LE BON DOIGT de la bonne main frappe PENDANT la durée de la note.
 let airHit = new Set(), airMissed = 0, airSong = null, airHud = null;
 const airFinger = n => n.finger || n.af || 0;   // doigt attendu (0 = inconnu : n'importe quel doigt de la main)
-function airReset() { airHit = new Set(); airLit.clear(); for (const k in chords) delete chords[k]; for (const k in lastPlay) delete lastPlay[k]; for (const k in misses) delete misses[k]; }
+// caméra : les notes à jouer MAINTENANT (pas encore jouées) — seules elles sont signalées sur la main et le clavier
+const airWanted = () => typeof AirHands !== 'undefined' && AirHands.active && song ? airStep(visibleHands()).filter(n => !airHit.has(n)) : null;
+function airReset() { airHit = new Set(); airLit.clear(); for (const k in chords) delete chords[k]; for (const k in lastPlay) delete lastPlay[k]; }
 const airLit = new Map();   // touches enfoncées par les doigts : midi → { main, fin }
 function airKeys() { const now = performance.now(), o = {}; airLit.forEach((v, m) => { if (v.until > now) o[m] = v.h; else airLit.delete(m); }); return o; }
 function airPanel() {   // compteur en bas à gauche
@@ -434,23 +436,33 @@ function calButton() {
 }
 const handsEndOn = () => { if (!AirHands.endOn()) { endOnSince = 0; return false; } endOnSince = endOnSince || performance.now(); return performance.now() - endOnSince > 700; };
 const NEAR = 0.7;
-// Accord : quand un doigt de l'accord a joué, les autres doigts attendus de la même main (souvent le pouce, plus lent et moins ample)
-// sont acceptés pendant 0,4 s dès qu'ils atteignent la moitié de leur seuil.
 // Contre les rafales : un grand mouvement de toute la main ne joue rien, et après une note, la même main ne peut pas
 // faire avancer la partition avant 0,35 s (les autres notes d'un accord restent acceptées).
 const SWEEP = 3, REST = 0.35, lastPlay = {};   // SWEEP : 4 doigts à plus de 3 × leur seuil = c'est la main qui bouge
-// Anti-blocage : après 3 gestes refusés sur la même note, le doigt attendu est accepté à la moitié de son seuil, même si un
-// autre doigt bouge davantage (majeur ou annulaire, souvent peu visibles à la caméra).
-const TRIES = 3, EASY = 0.5, misses = {};   // main → { t0 : note attendue, n : gestes refusés }
-const CHORD = 0.5, chords = {};   // main → { t0 : instant de la partition, since : début du geste, until }
+// Après une note, la même main doit d'abord s'immobiliser (aucun doigt en train de s'abaisser) avant d'avancer encore :
+// une main qui remue ne doit pas égrener les notes. Au bout de STUCK secondes, on n'attend plus.
+const CALM = 0.8, STUCK = 2;
+function airCalm() {
+  const t = AirHands.latest.t;
+  for (const side in lastPlay) { const p = lastPlay[side];
+    if (!p.calm && t - p.t > 0.1 && ([1, 2, 3, 4, 5].every(f => AirHands.level(side, f, t - 0.08) < CALM) || t - p.t > STUCK)) p.calm = true; }
+}
+// Accord d'une main (plusieurs doigts au même instant) : RIEN ne joue tant que tous les doigts attendus n'ont pas été vus
+// s'abaisser. Ils ont 0,6 s à partir du premier geste, chacun doit atteindre son seuil, et le moins mobile d'entre eux doit
+// bouger au moins 0,8 fois autant que le plus mobile des AUTRES doigts (sinon c'est la main qui bouge, pas la combinaison).
+const CHORD = 1, STAND = 0.8, WAIT_CHORD = 600, chords = {};   // main → { t0, since : début du geste, until, seen : mouvement maximal par doigt }
+const airNeed = due => [...new Set(due.filter(n => !airHit.has(n) && airFinger(n)).map(airFinger))];
 function airChords(vis) {
   for (const side in chords) {
-    const c = chords[side];
-    const left = airStep(vis).filter(n => noteHand(n) === side && !airHit.has(n) && airFinger(n) && Math.abs(n.t0 - c.t0) <= 0.03);
-    if (!left.length || performance.now() > c.until) { delete chords[side]; continue; }
-    left.forEach(n => { if (!airHit.has(n) && AirHands.level(side, airFinger(n), c.since) >= CHORD) {
-      airPlay(n); if (lastPlay[side]) lastPlay[side].t = Math.max(lastPlay[side].t, AirHands.latest.t);   // le repos repart du dernier doigt
-    } });
+    const c = chords[side], due = airStep(vis).filter(n => noteHand(n) === side && !airHit.has(n) && Math.abs(n.t0 - c.t0) <= 0.03), need = airNeed(due);
+    if (!need.length || performance.now() > c.until) { delete chords[side]; continue; }
+    const t = AirHands.latest.t;
+    [1, 2, 3, 4, 5].forEach(f => { c.seen[f] = Math.max(c.seen[f] || 0, AirHands.level(side, f, Math.max(c.since, t - 0.1))); });
+    const others = [1, 2, 3, 4, 5].filter(f => !need.includes(f)).map(f => c.seen[f] || 0);
+    if (!need.every(f => c.seen[f] >= CHORD && c.seen[f] >= STAND * Math.max(0, ...others))) continue;
+    delete chords[side];
+    lastPlay[side] = { t, t0: c.t0, calm: false };
+    due.forEach(n => { if (!airHit.has(n)) airPlay(n); });
   }
 }
 function airNotes() {
@@ -472,27 +484,28 @@ function airNotes() {
   // PAS DE DÉFILEMENT : la partition attend sur la prochaine note (ou l'accord) ; elle n'avance que quand les bons doigts se sont abaissés
   if (playing) pause(); stepMode = false; stepAuto = false; stepAnim = null;
   const taps = AirHands.takeTaps(), vis = visibleHands();
+  airCalm();
   taps.forEach(tp => {
     calMsg = '';
     if (tp.hand || (tp.peak || []).filter(v => v >= SWEEP).length >= 4) return;
     const due = airStep(vis).filter(n => noteHand(n) === tp.side), find = f => due.find(n => !airHit.has(n) && (!airFinger(n) || airFinger(n) === f));
     // quasi-égaux : le doigt attendu passe aussi s'il a franchi son seuil et bougé à au moins 70 % du plus mobile de la main
-    const lv = tp.peak || [], near = due.map(airFinger).find(f => f && lv[f - 1] >= 1 && lv[f - 1] >= NEAR * Math.max(...lv) && find(f));
-    let best = find(tp.f) || (near && find(near));
-    if (!best) {
-      const want = due.filter(n => !airHit.has(n) && airFinger(n));
-      if (!want.length) return;
-      const m = misses[tp.side] && misses[tp.side].t0 === want[0].t0 ? misses[tp.side] : (misses[tp.side] = { t0: want[0].t0, n: 0 });
-      if (++m.n > TRIES) best = want.find(n => lv[airFinger(n) - 1] >= EASY);
+    const lv = tp.peak || [], need = airNeed(due), prev = lastPlay[tp.side];
+    const early = t0 => prev && tp.t >= prev.t && (tp.t - prev.t < REST || !prev.calm) && Math.abs(t0 - prev.t0) > 0.03;
+    if (need.length > 1) {   // accord : on note ce qui a bougé, airChords valide quand la combinaison est complète
+      const t0 = due.find(n => !airHit.has(n)).t0;
+      if (early(t0)) return;
+      const c = chords[tp.side] && chords[tp.side].t0 === t0 ? chords[tp.side] : (chords[tp.side] = { t0, since: tp.t - 0.15, until: performance.now() + WAIT_CHORD, seen: {} });
+      [1, 2, 3, 4, 5].forEach(f => { c.seen[f] = Math.max(c.seen[f] || 0, lv[f - 1] || 0); });
+      return;
     }
-    if (!best) return;
-    delete misses[tp.side];
-    const prev = lastPlay[tp.side];
-    if (prev && tp.t >= prev.t && tp.t - prev.t < REST && Math.abs(best.t0 - prev.t0) > 0.03) return;
-    lastPlay[tp.side] = { t: tp.t, t0: best.t0 };
+    // quasi-égaux : le doigt attendu passe aussi s'il a franchi son seuil et bougé à au moins 70 % du plus mobile de la main
+    const near = due.map(airFinger).find(f => f && lv[f - 1] >= 1 && lv[f - 1] >= NEAR * Math.max(...lv) && find(f));
+    const best = find(tp.f) || (near && find(near));
+    if (!best || early(best.t0)) return;
+    lastPlay[tp.side] = { t: tp.t, t0: best.t0, calm: false };
     airPlay(best);
-    (tp.others || []).forEach(f => { const n = find(f); if (n) airPlay(n); });   // accord
-    chords[tp.side] = { t0: best.t0, since: tp.t - 0.15, until: performance.now() + 400 };
+    (tp.others || []).forEach(f => { const n = find(f); if (n) airPlay(n); });
   });
   airChords(vis);
   // la partition glisse jusqu'à la note attendue
@@ -1248,6 +1261,7 @@ function scene(W, H, dpr) {
   // ligne de jeu
   ctx.fillStyle = 'rgba(255,255,255,.85)'; ctx.fillRect(0, rollH - 2, W, 2);
   drawKeyboard(W, rollH, kbH, active);
+  drawWanted(W, rollH, kbH);
   if (showHands) { try { drawHands(W, rollH, kbH, sp); } catch (err) { reportDrawError(err); } } else if (fingIllus) drawBubbles(W, rollH, kbH, posTick, sp); else drawPastilles(W, rollH, kbH, active);
   try { drawOverlays(W, rollH, kbH, sp, active, posTick); } catch (err) { reportDrawError(err); }
 }
@@ -1396,6 +1410,12 @@ function makeG(W, top, kbH, sp) {
   const ww = W / VIEW.n, hs = handsMode === 'plain' ? Math.min(ww * 1.2, kbH / 5.4) : Math.min(ww * 1.2 * handScale, kbH / 4.2), uF = PianoHands.ux(FIRST) - 0.5;
   return { ww, hs, top, kbH, W, X: u => (handU(u) - VIEW.x0) * ww, T: ctx === screenCtx ? performance.now() / 1000 : sp }; // T : horloge du clignotement (murale à l'écran, temps du morceau à l'export)
 }
+function drawWanted(W, top, kbH) {
+  (airWanted() || []).forEach(n => {
+    const blk = isBlack(n.midi), r = blk ? keyRect(n.midi, W) : frontRect(n.midi, W), h = blk ? kbH * 0.62 : kbH, c = noteHand(n) === 'R' ? '#ffc23a' : '#7fd0ff';
+    ctx.save(); ctx.lineWidth = 7; ctx.strokeStyle = '#10121f'; ctx.strokeRect(r.x + 3, top + 3, r.w - 6, h - 6); ctx.lineWidth = 4; ctx.strokeStyle = c; ctx.strokeRect(r.x + 3, top + 3, r.w - 6, h - 6); ctx.restore();
+  });
+}
 function drawHands(W, top, kbH, sp) {
   ensurePlan(); if (!song.plan) return;
   const G = makeG(W, top, kbH, sp);
@@ -1463,16 +1483,19 @@ function drawHand(side, ev, G, onTop) {
   ctx.save();
   let { tip, base, px } = handGeometry(side, ev, G);
   const FADE = 0.38; // les doigts qui ne jouent pas sont en transparence
+  const wanted = airWanted(), want = wanted && new Set(wanted.filter(n => noteHand(n) === side).map(airFinger));
+  const isDown = i => !want && !!tip[i].f.pressed;
+  const isNext = i => want ? want.has(i + 1) : anticip && !tip[i].f.pressed && (tip[i].f.wN || 0) > 0.02;   // doigt qui va jouer la prochaine note
   const finger = i => {
-    const nextF = anticip && !tip[i].f.pressed && (tip[i].f.wN || 0) > 0.02; // doigt qui va jouer la prochaine note
-    ctx.save(); if (!tip[i].f.pressed) ctx.globalAlpha = nextF ? 0.75 : FADE;
+    const nextF = isNext(i);
+    ctx.save(); if (!isDown(i)) ctx.globalAlpha = nextF ? (want ? 1 : 0.75) : FADE;
     const b = base[i], t = tip[i], w = hs * FWID[i] * (1 + 0.3 * (t.curl || 0)), bow = (b.x - t.x) * 0.12;   // replié : plus court (géométrie) et un peu plus épais
     const { dir, w1, L, R } = limbPath(b, t, w, bow);
     ctx.lineJoin = 'round'; ctx.strokeStyle = edge; ctx.lineWidth = 11; ctx.stroke(); ctx.fillStyle = skin; ctx.fill();   // contour épais : on distingue mieux les deux mains quand elles se croisent
     ctx.lineWidth = 1; ctx.strokeStyle = edge + '55'; // plis des articulations
     [4, 7].forEach(k => { const a = L[k], c = R[k]; ctx.beginPath(); ctx.moveTo(a[0] + (c[0] - a[0]) * 0.22, a[1] + (c[1] - a[1]) * 0.22); ctx.lineTo(a[0] + (c[0] - a[0]) * 0.78, a[1] + (c[1] - a[1]) * 0.78); ctx.stroke(); });
     // ongle (vu de dessus) : pâle ; le bout s'éclaire dans la couleur de la main quand le doigt appuie
-    const d = t.f.depth, pr = t.f.pressed, k = pr ? 1.8 : 1, off = pr ? 0.05 : 0.3, nx = t.x - dir[0] * w1 * off, ny = t.y - dir[1] * w1 * off; // pastille centrée sur le bout du doigt (le numéro est dedans)
+    const d = t.f.depth, pr = isDown(i), k = pr ? 1.8 : 1, off = pr ? 0.05 : 0.3, nx = t.x - dir[0] * w1 * off, ny = t.y - dir[1] * w1 * off; // pastille centrée sur le bout du doigt (le numéro est dedans)
     const lit = side === 'R' ? '#ffc23a' : '#7fd0ff'; // couleur vive de la main (pastille du doigt qui joue, pastille clignotante)
     if (!nextF) { // (le doigt qui va jouer n'a pas d'ongle : la pastille clignotante en tient lieu)
       ctx.beginPath(); ctx.ellipse(nx, ny, w1 * 0.3 * k, w1 * 0.36 * k, Math.atan2(dir[1], dir[0]) + Math.PI / 2, 0, Math.PI * 2);
@@ -1494,8 +1517,8 @@ function drawHand(side, ev, G, onTop) {
   };
   const label = i => { // numéro du doigt, au bout
     const t = tip[i], d = t.f.depth;
-    ctx.save(); if (!t.f.pressed) ctx.globalAlpha = FADE;
-    ctx.fillStyle = (t.f.pressed || (anticip && (t.f.wN || 0) > 0.02)) ? '#10121f' : edge; ctx.font = '800 ' + Math.max(9, Math.round(hs * 0.38)) + 'px -apple-system, sans-serif';
+    ctx.save(); const on = isDown(i) || isNext(i); if (!on) ctx.globalAlpha = FADE;
+    ctx.fillStyle = on ? '#10121f' : edge; ctx.font = '800 ' + Math.max(9, Math.round(hs * 0.38)) + 'px -apple-system, sans-serif';
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(String(i + 1), t.x, t.y + 0.5); ctx.textBaseline = 'alphabetic'; ctx.restore();
   };
   ctx.save();
@@ -1733,7 +1756,7 @@ let drawSig = '', drawUntil = 0, drawLast = 0;
 ['pointerdown', 'pointerup', 'keydown', 'wheel', 'change', 'input', 'resize', 'drop'].forEach(e => addEventListener(e, () => { drawUntil = performance.now() + 600; }, { capture: true, passive: true }));
 function needsDraw() {
   if (playing || stepMode || exp.active || !song || typeof AirHands === 'undefined' || !AirHands.active) return true;
-  const now = performance.now(), sig = [pos, Object.entries(airKeys()).join(), showL, showR, view3dOn, innerWidth, innerHeight, song.title].join('|');
+  const now = performance.now(), sig = [pos, airHit.size, Object.entries(airKeys()).join(), showL, showR, view3dOn, innerWidth, innerHeight, song.title].join('|');
   if (sig !== drawSig) { drawSig = sig; drawUntil = now + 600; }
   if (now > drawUntil && now - drawLast < 250) return false;
   drawLast = now; return true;

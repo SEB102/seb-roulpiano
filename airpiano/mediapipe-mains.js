@@ -80,8 +80,8 @@ const AirHands = (() => {
   // Calibration par doigt : seuils propres à chacun des 10 doigts, mémorisés ('R1'… → { drop, move }). Sans calibration : valeurs de TAP.
   const CAL_KEY = 'seb-airpiano-seuils-doigts-3'; let own = {}, meas = null;
   try { own = JSON.parse(localStorage.getItem(CAL_KEY) || '{}') || {}; } catch (e) {}
-  const CAP = 1.2;   // la calibration ne peut pas exiger plus de 1,2 fois le mouvement normal (sinon le doigt n'est plus reconnu en jeu)
-  const thr = (k, key, def) => Math.min((own[k] && own[k][key]) || def, def * CAP);
+  const FLOOR = 1, CAP = 1.2;   // la calibration reste entre 1 et 1,2 fois le mouvement normal : plus bas, un tremblement joue ; plus haut, le doigt n'est plus reconnu
+  const thr = (k, key, def) => Math.max(def * FLOOR, Math.min((own[k] && own[k][key]) || def, def * CAP));
   const thrDrop = (k, f) => thr(k, 'drop', f === 1 ? TAP.thumb : TAP.drop), thrMove = (k, f) => thr(k, 'move', f === 1 ? TAP.thumbMove : TAP.move);
   const setOwn = o => { own = o || {}; try { localStorage.setItem(CAL_KEY, JSON.stringify(own)); } catch (e) {} };
   const measure = keys => { meas = Object.fromEntries(keys.map(k => [k, { drop: [], move: [] }])); };   // enregistre l'amplitude brute de ces doigts
