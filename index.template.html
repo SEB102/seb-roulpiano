@@ -2118,9 +2118,11 @@ function telInit() {
     if (mem === null && typeof setKeyLevel === 'function') setKeyLevel(1);
     wRange = '3'; $('wRange').value = '3';
   }
-  // plein écran : au premier toucher (le navigateur l'exige), sauf si l'app est déjà installée sur l'écran d'accueil (elle s'ouvre alors sans barre du navigateur)
+  // plein écran (appareils tactiles) : au premier toucher (le navigateur l'exige), sauf si l'app est déjà installée sur l'écran d'accueil (elle s'ouvre alors sans barre du navigateur)
   const installee = matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches || navigator.standalone === true;
-  if (!installee) { const el = document.documentElement, rq = el.requestFullscreen || el.webkitRequestFullscreen;
+  // sur ordinateur (souris), pas de plein écran automatique : seulement avec le bouton
+  const tactile = matchMedia('(pointer: coarse)').matches;
+  if (tactile && !installee) { const el = document.documentElement, rq = el.requestFullscreen || el.webkitRequestFullscreen;
     if (rq) {
       const entrer = e => { if (e && e.target && e.target.closest && e.target.closest('#bAirPiano')) return; if (!fsEl()) { try { const r = rq.call(el, { navigationUI: 'hide' }); if (r && r.catch) r.catch(() => {}); } catch (e) {} } };
       if (/Android/i.test(navigator.userAgent)) {   // Android : plein écran par défaut, et de nouveau au toucher suivant s'il a été quitté (sauf choix volontaire via le bouton)
