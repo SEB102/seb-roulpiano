@@ -194,7 +194,7 @@
     <span id="title">Aucun morceau</span>
     <span id="progwrap"><input id="progress" title="Curseur de position : faire glisser pour rembobiner ou avancer ; la bulle donne le numéro de mesure" type="range" min="0" max="1" step="0.001" value="0" disabled><span id="mbubble" hidden></span></span>
     <span id="info">—</span>
-    <button id="bAirPiano" title="Mode de jeu AirPiano : jouer devant la caméra, la partition attend le bon doigt" onclick="ouvrirAirPiano()">AirPiano</button>
+    <button id="bAirPiano" title="Mode de jeu AirPiano : jouer devant la caméra, la partition attend le bon doigt" onclick="AirMode.toggle()">AirPiano</button>
     <button id="fs" title="Afficher toute l'application en plein écran, réglages compris (Échap pour quitter)">⛶ Plein écran</button>
   </div>
   <div id="panel" hidden>
@@ -470,7 +470,8 @@ function audioLatency() {
     return c ? (c.baseLatency || 0) + (c.outputLatency || 0) + ((typeof Tone !== 'undefined' && Tone.getContext().lookAhead) || 0) : 0;
   } catch (e) { return 0; }
 }
-function playNote(n, quiet, durOverride) { // quiet = c'est la pré-écoute (anticipation) ; quand la pré-écoute est active, le son de la frappe est supprimé : on n'entend qu'elle
+function playNote(n, quiet, durOverride, byFinger) { // quiet = c'est la pré-écoute (anticipation) ; quand la pré-écoute est active, le son de la frappe est supprimé : on n'entend qu'elle
+  if (!byFinger && AirMode.enabled) return;   // AirPiano : aucune note ne sonne sans le bon doigt
   if (!quiet && !view3dOn && (stepMode ? stepPre : preListen)) return;
   if (!keepOther && !visibleHands().includes(noteHand(n))) return;   // main masquée : son coupé si « Son des 2 mains » est éteint
   if (!quiet) stats.played++;
@@ -512,6 +513,7 @@ async function play() {
 }
 function pause(keepSound) { if (!playing) return; playing = false; if (!keepSound) releaseAll(); refreshButtons(); }
 function seek(sec) {
+  AirMode.reset();
   if (!song) return;
   pos = Math.min(Math.max(writeOn ? 0 : startPos(), sec), song.durationSec); hideFpop(); clearGroup(); stopAt = null;
   releaseAll(); nextIdx = lowerBoundSec(pos - 1e-6); preIdx = firstEventAfter(pos); lastBeat = beatIndex(pos);
@@ -1242,7 +1244,7 @@ function scene(W, H, dpr) {
   }
   // ligne de jeu
   ctx.fillStyle = 'rgba(255,255,255,.85)'; ctx.fillRect(0, rollH - 2, W, 2);
-  drawKeyboard(W, rollH, kbH, active);
+  drawKeyboard(W, rollH, kbH, active); AirMode.drawWanted(W, rollH, kbH);
   if (showHands) { try { drawHands(W, rollH, kbH, sp); } catch (err) { reportDrawError(err); } } else if (fingIllus) drawBubbles(W, rollH, kbH, posTick, sp); else drawPastilles(W, rollH, kbH, active);
   try { drawOverlays(W, rollH, kbH, sp, active, posTick); } catch (err) { reportDrawError(err); }
 }
@@ -1462,16 +1464,19 @@ function drawHand(side, ev, G, onTop) {
   ctx.save();
   let { tip, base, px } = handGeometry(side, ev, G);
   const FADE = 0.38; // les doigts qui ne jouent pas sont en transparence
+  const want = AirMode.wanted(side);
+  const isDown = i => !want && !!tip[i].f.pressed;
+  const isNext = i => want ? want.has(i + 1) : anticip && !tip[i].f.pressed && (tip[i].f.wN || 0) > 0.02;   // doigt qui va jouer la prochaine note
   const finger = i => {
-    const nextF = anticip && !tip[i].f.pressed && (tip[i].f.wN || 0) > 0.02; // doigt qui va jouer la prochaine note
-    ctx.save(); if (!tip[i].f.pressed) ctx.globalAlpha = nextF ? 0.75 : FADE;
+    const nextF = isNext(i);
+    ctx.save(); if (!isDown(i)) ctx.globalAlpha = nextF ? (want ? 1 : 0.75) : FADE;
     const b = base[i], t = tip[i], w = hs * FWID[i] * (1 + 0.3 * (t.curl || 0)), bow = (b.x - t.x) * 0.12;   // replié : plus court (géométrie) et un peu plus épais
     const { dir, w1, L, R } = limbPath(b, t, w, bow);
     ctx.lineJoin = 'round'; ctx.strokeStyle = edge; ctx.lineWidth = 11; ctx.stroke(); ctx.fillStyle = skin; ctx.fill();   // contour épais : on distingue mieux les deux mains quand elles se croisent
     ctx.lineWidth = 1; ctx.strokeStyle = edge + '55'; // plis des articulations
     [4, 7].forEach(k => { const a = L[k], c = R[k]; ctx.beginPath(); ctx.moveTo(a[0] + (c[0] - a[0]) * 0.22, a[1] + (c[1] - a[1]) * 0.22); ctx.lineTo(a[0] + (c[0] - a[0]) * 0.78, a[1] + (c[1] - a[1]) * 0.78); ctx.stroke(); });
     // ongle (vu de dessus) : pâle ; le bout s'éclaire dans la couleur de la main quand le doigt appuie
-    const d = t.f.depth, pr = t.f.pressed, k = pr ? 1.8 : 1, off = pr ? 0.05 : 0.3, nx = t.x - dir[0] * w1 * off, ny = t.y - dir[1] * w1 * off; // pastille centrée sur le bout du doigt (le numéro est dedans)
+    const d = t.f.depth, pr = isDown(i), k = pr ? 1.8 : 1, off = pr ? 0.05 : 0.3, nx = t.x - dir[0] * w1 * off, ny = t.y - dir[1] * w1 * off; // pastille centrée sur le bout du doigt (le numéro est dedans)
     const lit = side === 'R' ? '#ffc23a' : '#7fd0ff'; // couleur vive de la main (pastille du doigt qui joue, pastille clignotante)
     if (!nextF) { // (le doigt qui va jouer n'a pas d'ongle : la pastille clignotante en tient lieu)
       ctx.beginPath(); ctx.ellipse(nx, ny, w1 * 0.3 * k, w1 * 0.36 * k, Math.atan2(dir[1], dir[0]) + Math.PI / 2, 0, Math.PI * 2);
@@ -1493,8 +1498,8 @@ function drawHand(side, ev, G, onTop) {
   };
   const label = i => { // numéro du doigt, au bout
     const t = tip[i], d = t.f.depth;
-    ctx.save(); if (!t.f.pressed) ctx.globalAlpha = FADE;
-    ctx.fillStyle = (t.f.pressed || (anticip && (t.f.wN || 0) > 0.02)) ? '#10121f' : edge; ctx.font = '800 ' + Math.max(9, Math.round(hs * 0.38)) + 'px -apple-system, sans-serif';
+    ctx.save(); const lit = isDown(i) || isNext(i); if (!lit) ctx.globalAlpha = FADE;
+    ctx.fillStyle = lit ? '#10121f' : edge; ctx.font = '800 ' + Math.max(9, Math.round(hs * 0.38)) + 'px -apple-system, sans-serif';
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(String(i + 1), t.x, t.y + 0.5); ctx.textBaseline = 'alphabetic'; ctx.restore();
   };
   ctx.save();
@@ -1612,6 +1617,7 @@ function rakeSVG(side, cur) {
   return g + '</svg>';
 }
 function drawKeyboard(W, top, kbH, active) {
+  if (AirMode.on) active = AirMode.keys();   // AirPiano : seules les touches jouées par le bon doigt
   const ww = W / VIEW.n, bh = kbH * 0.62;
   ctx.fillStyle = '#05060d'; ctx.fillRect(0, top, W, kbH);
   for (let m = FIRST; m <= LAST; m++) {
@@ -1721,17 +1727,6 @@ $('fs').onclick = async () => {
 };
 document.addEventListener('fullscreenchange', refreshFs); document.addEventListener('webkitfullscreenchange', refreshFs);
 
-// Mode de jeu AirPiano. Safari laisse une fenêtre blanche si l'on change de page en plein écran : on en sort d'abord.
-async function ouvrirAirPiano() {
-  if (location.protocol === 'file:') { alert('AirPiano utilise la caméra : double-cliquez sur « Lancer AirPiano.command » dans le dossier de l\u2019application.'); return; }
-  const url = 'airpiano/index.html?' + (typeof view3dOn !== 'undefined' && view3dOn ? '' : '2d&') + 'retour';
-  if (fsEl()) {
-    try { await (document.exitFullscreen || document.webkitExitFullscreen).call(document); } catch (e) {}
-    await new Promise(r => setTimeout(r, 900));   // le temps de l'animation de sortie (macOS)
-  }
-  location.href = url;
-}
-
 // ---------- Boucle ----------
 let drawErrShown = false;
 function reportDrawError(err) { console.error(err); if (!drawErrShown) { drawErrShown = true; try { showError('Erreur d\u2019affichage : ' + (err && err.message || err)); } catch (e) {} } }
@@ -1754,6 +1749,7 @@ function frame(ts) {
   try { if (stepMode) stepTick(dt); } catch (err) { reportDrawError(err); stepAnim = null; }   // une erreur ne doit jamais figer la boucle
   if (exp.active && exp.started) exportTick(ts);
   try { updateZoom(dt); } catch (err) { reportDrawError(err); }
+  try { AirMode.frame(); } catch (err) { reportDrawError(err); }
   try { draw(); } catch (err) { reportDrawError(err); }
   try { render3D(); } catch (err) { reportDrawError(err); }
   if (exp.active && view3dOn) { try { View3D.renderTo(exp.ctx, exp.W, exp.H, exp.scale); drawBand(exp.ctx, exp.W, exp.H, exp.scale); } catch (err) { reportDrawError(err); } }   // export en vue 3D : la vidéo montre la scène 3D (angle et zoom choisis)
@@ -1797,7 +1793,7 @@ function render3D() {
   if (!view3dOn || !song) return;
   ensurePlan();
   const sp = pos - vlag * speed;
-  View3D.render({ song, sp, plan: song.plan, vis: visibleHands(), noteHand, lowerBoundSec, ux: PianoHands.ux, isBlack: PianoHands.isBlack, anticip: false, handsMode: 'plain', next: null, fof, fing: showFing, grid: grid3d(pos - vlag * speed, 3.6), sel: writeOn ? wSel : null, range: writeOn ? { first: FIRST, last: LAST } : null });
+  View3D.render({ airKeys: AirMode.on ? AirMode.keys3d() : null, air: AirMode.on ? AirHands.latest : null, song, sp, plan: song.plan, vis: visibleHands(), noteHand, lowerBoundSec, ux: PianoHands.ux, isBlack: PianoHands.isBlack, anticip: false, handsMode: 'plain', next: null, fof, fing: showFing, grid: grid3d(pos - vlag * speed, 3.6), sel: writeOn ? wSel : null, range: writeOn ? { first: FIRST, last: LAST } : null });
 }
 // ---------- Feuille de réglages (téléphone) : ouverte par ☰ Menu, fermée par ✕ ou un toucher hors de la feuille ----------
 const hdr = document.querySelector('header');
@@ -1834,7 +1830,7 @@ function refreshBar() {
 }
 $('bPanel').onclick = togglePanel;
 $('b3d').onclick = toggle3D; $('bRoll').onclick = toggleRoll; $('bEq').onclick = () => { keysEgales = !keysEgales; try { localStorage.setItem('roulpiano-touches-egales', keysEgales ? '1' : '0'); } catch (e) {} refreshBar(); };
-$('bRew').onclick = rewind; $('bPrev').onclick = () => { unlockAudio(); if (!stepMode) toggleStep(); stepPrev(); }; $('bNext').onclick = () => { unlockAudio(); if (!stepMode) toggleStep(); stepNext(); };   // un pas à la main = mode pas à pas
+$('bRew').onclick = rewind; $('bPrev').onclick = () => { unlockAudio(); if (AirMode.on) return AirMode.jump(-1); if (!stepMode) toggleStep(); stepPrev(); }; $('bNext').onclick = () => { unlockAudio(); if (AirMode.on) return AirMode.jump(1); if (!stepMode) toggleStep(); stepNext(); };   // un pas à la main = mode pas à pas
 $('bPlay').onclick = () => { unlockAudio(); if (playing && !stepMode) pause(); else { enterRoll(); play(); } };
 $('bScroll').onclick = () => { unlockAudio(); if (!stepMode) { if (playing) pause(); enterScroll(); } toggleStepAuto(); };
 $('bSld').oninput = () => setSpeed(+$('bSld').value); $('bs25').onclick = () => setSpeed(0.25); $('bs50').onclick = () => setSpeed(0.5); $('bs75').onclick = () => setSpeed(0.75); $('bs100').onclick = () => setSpeed(1);
@@ -2137,5 +2133,6 @@ requestAnimationFrame(ts => { lastTs = ts; frame(ts); });
 // accès pour les tests automatiques
 window.__app = { stats, get song() { return song; }, get pos() { return pos; }, get playing() { return playing; }, get speed() { return speed; } };
 </script>
+<script src="airmode.js?v=0"></script>
 </body>
 </html>

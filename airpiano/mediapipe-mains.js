@@ -29,6 +29,7 @@ const AirHands = (() => {
   const CONN = [[0, 1], [1, 2], [2, 3], [3, 4], [0, 5], [5, 6], [6, 7], [7, 8], [5, 9], [9, 10], [10, 11], [11, 12], [9, 13], [13, 14], [14, 15], [15, 16], [13, 17], [17, 18], [18, 19], [19, 20], [0, 17]];
   const FING = [[1, 2, 3, 4], [5, 6, 7, 8], [9, 10, 11, 12], [13, 14, 15, 16], [17, 18, 19, 20]];   // points de chaque doigt, de la base au bout
   const status = { running: false, fps: 0, frames: 0, delegate: '', error: '', injected: false };
+  const BASE = ((typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || (typeof location !== 'undefined' ? location.href : '')).split('?')[0].replace(/[^/]*$/, '');   // dossier du moteur et du modèle
   const config = { swap: false, mirror: true, smooth: true, minCutoff: 1.6, beta: 0.04, numHands: 2, minDetect: 0.5, minPresence: 0.5, minTrack: 0.5 };
   const MAP = { rot180: false, autoFlipX: false, flipY: false, flipX: true, autoHeight: true, cam: 'plat', xa: 0.08, xb: 0.92, vfov: 48, dist0: 0.55, hBase: 0.4, y0: 0.62, zRest: 0.8, plane: 0.7, floor: 0.3, zSign: 1 };   // plane : hauteur du poignet, mains posées sur les touches   // caméra : 'dessus' (regarde le clavier d'en haut) ou 'face' (en face du joueur) ; xa–xb : partie de l'image qui couvre le clavier ; vfov : champ vertical (°) ; dist0 : distance caméra–main (m) quand la main est sur les touches
   config.map = MAP;
@@ -254,10 +255,10 @@ const AirHands = (() => {
     if (loading) return loading;
     loading = (async () => {
       let vision;
-      try { vision = await import('./vision_bundle.mjs'); }
+      try { vision = await import(BASE + 'vision_bundle.mjs'); }
       catch (e) { throw new Error('Moteur MediaPipe non chargé (' + e.message + '). Lancer « node serveur-local.js » puis ouvrir http://localhost:8765/ : un module ES ne se charge pas depuis file://.'); }
-      const fileset = await vision.FilesetResolver.forVisionTasks('.');
-      const make = delegate => vision.HandLandmarker.createFromOptions(fileset, { baseOptions: { modelAssetPath: './hand_landmarker.task', delegate }, runningMode: 'VIDEO', numHands: config.numHands, minHandDetectionConfidence: config.minDetect, minHandPresenceConfidence: config.minPresence, minTrackingConfidence: config.minTrack });
+      const fileset = await vision.FilesetResolver.forVisionTasks(BASE.replace(/\/$/, ''));
+      const make = delegate => vision.HandLandmarker.createFromOptions(fileset, { baseOptions: { modelAssetPath: BASE + 'hand_landmarker.task', delegate }, runningMode: 'VIDEO', numHands: config.numHands, minHandDetectionConfidence: config.minDetect, minHandPresenceConfidence: config.minPresence, minTrackingConfidence: config.minTrack });
       try { landmarker = await make('GPU'); status.delegate = 'GPU'; }
       catch (e) { landmarker = await make('CPU'); status.delegate = 'CPU'; }
       return landmarker;

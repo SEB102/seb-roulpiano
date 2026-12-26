@@ -1,5 +1,5 @@
 #!/bin/bash
-# Double-clic dans le Finder : lance le serveur local (si besoin) et ouvre AirPiano dans Safari.
+# Double-clic dans le Finder : lance le serveur local (si besoin) et ouvre l'application dans Safari (puis bouton AirPiano).
 # Le module caméra (MediaPipe) ne fonctionne pas depuis un fichier ouvert directement : il faut passer par http://localhost.
 cd "$(dirname "$0")" || exit 1
 PORT=8766
@@ -12,5 +12,5 @@ if ! curl -s -o /dev/null "http://localhost:$PORT/"; then
   "$NODE" serveur-local.js "$PORT" >/dev/null 2>&1 &
   for i in 1 2 3 4 5 6 7 8 9 10; do curl -s -o /dev/null "http://localhost:$PORT/" && break; sleep 0.5; done
 fi
-open -a Safari "http://localhost:$PORT/airpiano/?2d&retour"
+open -a Safari "http://localhost:$PORT/"
 echo "AirPiano : http://localhost:$PORT/ (le serveur reste actif tant que cette fenêtre est ouverte ou jusqu'à la fermeture de la session)"

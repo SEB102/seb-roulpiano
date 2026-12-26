@@ -78,4 +78,4 @@ Fichiers : `index.html` (généré : `node construire.js`), `index.template.html
 
 ## Mode de jeu AirPiano
 
-Bouton **AirPiano** : jouer devant la caméra, la partition attend le bon doigt ; « ← Retour » revient à l’application. La caméra exige une page servie (web en https, ou en local : double-cliquer sur « Lancer AirPiano.command »). Le dossier `airpiano/` est une copie de SEB-AIRPIANO : les modifications se font dans SEB-AIRPIANO puis se recopient.
+Bouton **AirPiano** : mode de jeu devant la caméra sur le morceau ouvert, la partition attend le bon doigt ; un second clic le quitte. La caméra exige une page servie (web en https, ou en local : double-cliquer sur « Lancer AirPiano.command »). Le code du mode est dans `airmode.js` ; `airpiano/` contient le moteur de détection des mains.
