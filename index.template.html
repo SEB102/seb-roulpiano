@@ -310,6 +310,7 @@
 </div>
 <footer>SEB-ROULPIANO · Sébastien Gay · Octobre 2026 · <a href="MODE-D-EMPLOI.html" target="_blank" rel="noopener">Mode d'emploi</a> · <a href="https://github.com/SEB102/seb-roulpiano/blob/main/LICENSE" target="_blank" rel="noopener">Licence CC BY-NC 4.0</a><br>Piano : <a href="https://github.com/sfzinstruments/SalamanderGrandPiano" target="_blank" rel="noopener">Salamander Grand Piano V3</a> par Alexander Holm (<a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener">CC BY 3.0</a>)<br>Salles de réverbération (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a> ; extraits raccourcis et rééchantillonnés) : <a href="https://zenodo.org/records/4007388" target="_blank" rel="noopener">Detmold Spatial Room Impulse Responses</a> (S. V. Amengual Gari, B. Sahin, D. Eddy, M. Kob) · <a href="https://zenodo.org/records/7560885" target="_blank" rel="noopener">House of Commons – Acoustic Reconstruction</a> (A. Foteinou, D. Murphy, J. P. D. Cooper), Divinity School d'Oxford · <a href="https://zenodo.org/records/4040994" target="_blank" rel="noopener">The Acoustic Environment of York Minster's Chapter House</a> (L. Álvarez-Morales, M. Lopez, Á. Álvarez-Corbacho)</footer>
 
+<script src="airmode.js?v=0"></script>
 <script>
 'use strict';
 const EXEMPLE_B64 = '__EXEMPLE_B64__', EXEMPLE_ELISE_B64 = '__EXEMPLE_ELISE_B64__', EXEMPLE_TABAC_B64 = '__EXEMPLE_TABAC_B64__', EXEMPLE_GAMME_B64 = '__EXEMPLE_GAMME_B64__';
@@ -2133,6 +2134,5 @@ requestAnimationFrame(ts => { lastTs = ts; frame(ts); });
 // accès pour les tests automatiques
 window.__app = { stats, get song() { return song; }, get pos() { return pos; }, get playing() { return playing; }, get speed() { return speed; } };
 </script>
-<script src="airmode.js?v=0"></script>
 </body>
 </html>
