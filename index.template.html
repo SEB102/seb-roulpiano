@@ -194,7 +194,7 @@
     <span id="title">Aucun morceau</span>
     <span id="progwrap"><input id="progress" title="Curseur de position : faire glisser pour rembobiner ou avancer ; la bulle donne le numéro de mesure" type="range" min="0" max="1" step="0.001" value="0" disabled><span id="mbubble" hidden></span></span>
     <span id="info">—</span>
-    <button id="bAirPiano" title="Mode de jeu AirPiano : jouer devant la caméra, la partition attend le bon doigt" onclick="if (location.protocol === 'file:') alert('AirPiano utilise la caméra : double-cliquez sur « Lancer AirPiano.command » dans le dossier de l’application.'); else location.href = 'airpiano/index.html?' + (typeof view3dOn !== 'undefined' &amp;&amp; view3dOn ? '' : '2d&amp;') + 'retour';">AirPiano</button>
+    <button id="bAirPiano" title="Mode de jeu AirPiano : jouer devant la caméra, la partition attend le bon doigt" onclick="ouvrirAirPiano()">AirPiano</button>
     <button id="fs" title="Afficher toute l'application en plein écran, réglages compris (Échap pour quitter)">⛶ Plein écran</button>
   </div>
   <div id="panel" hidden>
@@ -1721,6 +1721,17 @@ $('fs').onclick = async () => {
 };
 document.addEventListener('fullscreenchange', refreshFs); document.addEventListener('webkitfullscreenchange', refreshFs);
 
+// Mode de jeu AirPiano. Safari laisse une fenêtre blanche si l'on change de page en plein écran : on en sort d'abord.
+async function ouvrirAirPiano() {
+  if (location.protocol === 'file:') { alert('AirPiano utilise la caméra : double-cliquez sur « Lancer AirPiano.command » dans le dossier de l\u2019application.'); return; }
+  const url = 'airpiano/index.html?' + (typeof view3dOn !== 'undefined' && view3dOn ? '' : '2d&') + 'retour';
+  if (fsEl()) {
+    try { await (document.exitFullscreen || document.webkitExitFullscreen).call(document); } catch (e) {}
+    await new Promise(r => setTimeout(r, 900));   // le temps de l'animation de sortie (macOS)
+  }
+  location.href = url;
+}
+
 // ---------- Boucle ----------
 let drawErrShown = false;
 function reportDrawError(err) { console.error(err); if (!drawErrShown) { drawErrShown = true; try { showError('Erreur d\u2019affichage : ' + (err && err.message || err)); } catch (e) {} } }
@@ -2111,10 +2122,10 @@ function telInit() {
   const installee = matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches || navigator.standalone === true;
   if (!installee) { const el = document.documentElement, rq = el.requestFullscreen || el.webkitRequestFullscreen;
     if (rq) {
-      const entrer = () => { if (!fsEl()) { try { const r = rq.call(el, { navigationUI: 'hide' }); if (r && r.catch) r.catch(() => {}); } catch (e) {} } };
+      const entrer = e => { if (e && e.target && e.target.closest && e.target.closest('#bAirPiano')) return; if (!fsEl()) { try { const r = rq.call(el, { navigationUI: 'hide' }); if (r && r.catch) r.catch(() => {}); } catch (e) {} } };
       if (/Android/i.test(navigator.userAgent)) {   // Android : plein écran par défaut, et de nouveau au toucher suivant s'il a été quitté (sauf choix volontaire via le bouton)
-        const go = () => { if (!fsQuitte) entrer(); }; addEventListener('pointerup', go, true); addEventListener('touchend', go, true);
-      } else { const go = () => { entrer(); removeEventListener('pointerup', go, true); }; addEventListener('pointerup', go, true); }
+        const go = e => { if (!fsQuitte) entrer(e); }; addEventListener('pointerup', go, true); addEventListener('touchend', go, true);
+      } else { const go = e => { entrer(e); removeEventListener('pointerup', go, true); }; addEventListener('pointerup', go, true); }
     } }
   if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
 }
