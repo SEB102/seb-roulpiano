@@ -469,7 +469,7 @@ function airNotes() {
   const step = airStep(vis);
   if (step.length) { const goal = step[0].t0; pos = Math.abs(goal - pos) < 0.004 ? goal : pos + (goal - pos) * Math.min(1, dt * 10); }
   if (!airHud) airPanel();
-  const all = song.notes.filter(n => vis.includes(noteHand(n))), next = step.filter(n => !airHit.has(n)).map(n => sideName(noteHand(n)) + ' ' + (airFinger(n) || '?'));
+  const all = song.notes.filter(n => vis.includes(noteHand(n))), next = [...new Set(step.filter(n => !airHit.has(n)).map(n => sideName(noteHand(n)) + ' ' + (airFinger(n) || '?')))];
   setT(airHud, (step.length ? 'Abaissez : ' + next.join(' + ') : 'Morceau terminé · ⏮ pour recommencer') + '\nNotes jouées : ' + all.filter(n => airHit.has(n)).length + ' / ' + all.length + (calMsg ? '\n' + calMsg : '') + (handsEndOn() ? '\n⚠ Relevez les mains : paumes face à la caméra, doigts vers le haut' : ''));
 }
 let airTs = 0;
@@ -483,9 +483,15 @@ function airStep(vis) {
   }
   return out;
 }
+// Un abaissement joue la note ET ses jumelles du même instant et de la même main : la même touche écrite par deux voix,
+// ou un même doigt chargé de deux touches. Sinon la partition attendrait une deuxième frappe du même doigt.
 function airPlay(n) {
-  const dur = Math.min(60, Math.max(0.15, (n.t1 - n.t0) / Math.max(speed, 0.1)));   // toute la durée écrite
-  airHit.add(n); airLit.set(n.midi, { h: noteHand(n), n, until: performance.now() + 1000 * dur }); playNote(n, false, dur, true);
+  const f = airFinger(n), group = airStep(visibleHands()).filter(m => m === n || (!airHit.has(m) && noteHand(m) === noteHand(n) && (m.midi === n.midi || (f && airFinger(m) === f))));
+  const keys = new Map(); group.forEach(m => { airHit.add(m); const k = keys.get(m.midi); if (!k || m.t1 > k.t1) keys.set(m.midi, m); });   // par touche : la plus longue
+  keys.forEach(m => {
+    const dur = Math.min(60, Math.max(0.15, (m.t1 - m.t0) / Math.max(speed, 0.1)));   // toute la durée écrite
+    airLit.set(m.midi, { h: noteHand(m), n: m, until: performance.now() + 1000 * dur }); playNote(m, false, dur, true);
+  });
 }
 function airJump(d) {   // ‹ › : note précédente / suivante
   const vis = visibleHands(), E = eventTimes().filter(t => notesAt(t).some(n => vis.includes(noteHand(n))));   // seulement les notes des mains activées
@@ -1809,7 +1815,7 @@ $('bAnt').onclick = () => { anticip = !anticip; }; $('bM0').onclick = () => setH
 setSpeed(0.5); refreshFingButton(); refreshButtons(); initSampler();
 requestAnimationFrame(ts => { lastTs = ts; frame(ts); });
 // À l'ouverture : « J'ai du bon tabac » chargé (vitesse 0,5), vue 3D, caméra active. Le navigateur n'autorise le son qu'après un clic ou une touche.
-$('demo3').click(); if (!/[?&]2d/.test(location.search)) toggle3D();   // ?2d : démarrer en vue 2D
+$((/[?&]exemple=(demo[24]?)(?:&|$)/.exec(location.search) || [0, 'demo3'])[1]).click(); if (!/[?&]2d/.test(location.search)) toggle3D();   // ?2d : démarrer en vue 2D
 // ouvert depuis une autre application (bouton AirPiano) : bouton de retour
 if (/[?&]retour/.test(location.search)) { const b = document.createElement('button'); b.textContent = '← Retour'; b.style.cssText = 'position:fixed;left:12px;bottom:156px;z-index:26;padding:7px 12px;border-radius:8px;border:1px solid #2a3050;background:#252b4a;color:#e8ebf7;font:600 14px -apple-system,sans-serif;cursor:pointer'; b.onclick = () => { location.href = '../index.html'; }; document.body.appendChild(b); }
 addEventListener('pointerdown', unlockAudio); addEventListener('keydown', unlockAudio);
