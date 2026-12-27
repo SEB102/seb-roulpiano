@@ -19,7 +19,7 @@ function airPanel() {   // compteur en bas à gauche
 let endOnSince = 0, calMsg = '';
 const sideName = x => x === 'R' ? 'droite' : 'gauche';
 // Calibration : les dix doigts ensemble (2 s immobiles, puis 6 s de mouvements) → seuil de chaque doigt = 45 % de son amplitude
-let calRun = 0, calBox = null, calBtn = null, calAuto = false, calEnd = -1e9;   // calAuto : lancée une fois à l'ouverture ; calEnd : fin de la dernière
+let calRun = 0, calBox = null, calBtn = null, calAuto = false, calEnd = -1e9;   // calAuto : lancée d'elle-même la toute première fois ; calEnd : fin de la dernière
 const FINGERS = ['pouce', 'index', 'majeur', 'annulaire', 'auriculaire'];
 function calShow(text, buttons) {
   if (!calBox) { calBox = document.createElement('div'); calBox.style.cssText = 'position:fixed;left:50%;top:16px;transform:translateX(-50%);z-index:40;min-width:340px;text-align:center;padding:14px 18px;border-radius:12px;background:rgba(16,18,31,.97);border:2px solid #ffc23a;color:#e8ebf7;font:600 20px/1.45 -apple-system,sans-serif';
@@ -100,7 +100,7 @@ function airNotes() {   // appelée à chaque image
   // Rendue invisible plutôt que retirée, pour que la vidéo continue d'alimenter la détection.
   const camWin = document.getElementById('airhands');
   if (camWin) { const show = !active || (calBox && !calBox.hidden); camWin.style.opacity = show ? '' : '0'; camWin.style.pointerEvents = show ? '' : 'none'; }
-  if (active && song && !calAuto && !calRun) { calAuto = true; calibrateFingers(); }
+  if (active && song && !calAuto && !calRun) { calAuto = true; if (!Object.keys(AirHands.own).length) calibrateFingers(); }   // seulement si aucune calibration n'est mémorisée
   // pendant la calibration, et une seconde après (les mains finissent de bouger), rien ne joue
   if (calRun || performance.now() - calEnd < 1000) { AirHands.takeTaps(); if (calRun) return; }
   if (!active || !song) return;
